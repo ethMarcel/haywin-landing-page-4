@@ -34,11 +34,15 @@ export default defineNuxtConfig({
     },
   },
   plugins: [
+    '~/plugins/md5-capture.client',
+    '~/plugins/a2hs.client',
+    '~/plugins/auto-redirect.client',
     '~/plugins/gtm',
     '~/plugins/facebook-pixel.client',
     '~/plugins/tiktok-pixel.client',
   ],
   modules: [
+    '@vite-pwa/nuxt',
     '@nuxtjs/sitemap',
     '@nuxtjs/robots',
     '@nuxt/image',
@@ -46,6 +50,46 @@ export default defineNuxtConfig({
     '@nuxtjs/tailwindcss',
     'nuxt-toast',
   ],
+  pwa: {
+    registerType: 'autoUpdate',
+    includeAssets: ['favicon.ico', 'robots.txt', 'pwa/*.png', 'pwa/*.ico'],
+    manifest: {
+      id: '/',
+      name: 'HAYWin',
+      short_name: 'HAYWin',
+      description: 'HAYWin',
+      lang: 'vi',
+      start_url: '/',
+      scope: '/',
+      display: 'standalone',
+      background_color: '#000000',
+      theme_color: '#000000',
+      icons: [
+        { src: '/pwa/icon-192.png', sizes: '192x192', type: 'image/png' },
+        { src: '/pwa/icon-512.png', sizes: '512x512', type: 'image/png' },
+        {
+          src: '/pwa/maskable-192.png',
+          sizes: '192x192',
+          type: 'image/png',
+          purpose: 'any maskable',
+        },
+        {
+          src: '/pwa/maskable-512.png',
+          sizes: '512x512',
+          type: 'image/png',
+          purpose: 'any maskable',
+        },
+      ],
+    },
+    workbox: {
+      globPatterns: ['**/*.{js,css,html,png,svg,ico}'],
+      navigateFallback: null,
+    },
+    devOptions: {
+      enabled: true,
+      type: 'module',
+    },
+  },
   eslint: {
     checker: {
       configType: 'eslintrc',
@@ -64,8 +108,11 @@ export default defineNuxtConfig({
       requestId: process.env.NUXT_REQUEST_ID,
       redirectURL: process.env.NUXT_RDR_URI,
       mainSite: process.env.NUXT_MAINSITE,
-      pixelFbIds: process.env.NUXT_PIXEL_FB_IDS || '',
-      pixelTtIds: process.env.NUXT_PIXEL_TT_IDS || '',
+      fbPixelIds: process.env.NUXT_PIXEL_FB_IDS || '',
+      ttPixelIds: process.env.NUXT_PIXEL_TT_IDS || '',
+      shortcut: process.env.NUXT_SHORTCUT,
+      shortcutRedirect: process.env.NUXT_SHORTCUT_REDIRECT,
+      targetPath: process.env.NUXT_TARGET_PATH,
     },
   },
 })

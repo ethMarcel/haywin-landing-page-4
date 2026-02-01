@@ -1,4 +1,5 @@
 <template>
+  <NuxtPwaManifest />
   <div class="relative w-[100vw] overflow-hidden">
     <div
       class="w-full flex-col min-h-dvh md:pb-[30px] md:min-h-[100vh] justify-between flex md:justify-start 3xl:justify-center items-center"

@@ -1,6 +1,3 @@
-// plugins/facebook-pixel.client.ts
-
-// 1️⃣ Khai báo global để TypeScript biết window.fbq tồn tại
 declare global {
   interface Window {
     fbq?: (...args: any[]) => void
@@ -9,17 +6,7 @@ declare global {
 }
 
 export default defineNuxtPlugin((nuxtApp) => {
-  const config = useRuntimeConfig()
-  const pixelIdsStr = config.public.pixelFbIds as string
-
-  // Skip if no pixel IDs configured
-  if (!pixelIdsStr) return
-
-  const pixelIds = pixelIdsStr.split(',').map(id => id.trim()).filter(Boolean)
-  if (pixelIds.length === 0) return
-
-  if (import.meta.client) {
-    // Load Facebook Pixel script
+  if (process.client) {
     ;(function (f: any, b: any, e: string, v: string) {
       if (window.fbq) return
 
@@ -47,20 +34,39 @@ export default defineNuxtPlugin((nuxtApp) => {
       window,
       document,
       'script',
-      'https://connect.facebook.net/en_US/fbevents.js',
+      'https://connect.facebook.net/en_US/fbevents.js'
     )
 
-    // Init all Pixels from env
-    pixelIds.forEach((id) => {
+    const config = useRuntimeConfig()
+    const pixelIdsString = (config.public.fbPixelIds as string) || ''
+    const pixelIds = pixelIdsString
+      .split(',')
+      .map((id: string) => id.trim())
+      .filter((id: string) => id.length > 0)
+
+    pixelIds.forEach((id: string) => {
       window.fbq?.('init', id)
     })
 
-    // Track PageView
-    window.fbq?.('track', 'PageView')
-
-    // Track PageView on route change (SPA)
-    nuxtApp.hook('page:finish', () => {
+    if (pixelIds.length > 0) {
       window.fbq?.('track', 'PageView')
+    }
+
+    nuxtApp.hook('page:finish', () => {
+      if (pixelIds.length > 0) {
+        window.fbq?.('track', 'PageView')
+      }
     })
+
+    return {
+      provide: {
+        fbTrackRegister: () => {
+          if (pixelIds.length > 0 && window.fbq) {
+            window.fbq('track', 'CompleteRegistration')
+            console.log('fb tracked: Hoàn tất đăng ký HAYWin')
+          }
+        }
+      }
+    }
   }
 })

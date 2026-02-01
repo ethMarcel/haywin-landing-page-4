@@ -1,8 +1,6 @@
 <template>
   <div class="w-full relative mb-[40px] md:mb-[30px]">
-    <picture
-      class="absolute left-0 top-0 object-contain w-full h-auto"
-    >
+    <picture class="absolute left-0 top-0 object-contain w-full h-auto">
       <source srcset="/images/bg-form-haywin.webp" type="image/webp" />
       <img
         src="/images/bg-form-haywin.webp"
@@ -17,12 +15,11 @@
         v-slot="{ errors }"
         class="flex flex-col justify-start w-full"
       >
-      <div class='title-form'>Đăng Ký</div>
-          <div class='des-form'>Bính Ngọ Cược To, Chỉ Lo Thắng Lớn</div>
+        <div class="title-form">Đăng Ký</div>
+        <div class="des-form">Bính Ngọ Cược To, Chỉ Lo Thắng Lớn</div>
         <div
-          class="relative  aspect-[872/130] md:aspect-[872/123] mb-[3.8vw] w-500:mb-[20px] md:mb-[30px]"
+          class="relative aspect-[872/130] md:aspect-[872/123] mb-[3.8vw] w-500:mb-[20px] md:mb-[30px]"
         >
-          
           <img
             class="absolute left-[20px] h-[calc(50%-4px)] w-auto top-[50%] -translate-y-1/2 z-[3]"
             src="/images/icon-u.png"
@@ -113,14 +110,17 @@
         </div>
       </Form>
     </div>
-   
   </div>
-   
 </template>
 
 <script setup>
 import { Form, Field, configure, defineRule, useForm } from 'vee-validate'
 import { useToast } from '#imports'
+import { ref, onMounted, onUnmounted } from 'vue'
+import {
+  getBestTracking,
+  appendTrackingToUrl,
+} from '~/utils/md5-tracking.client'
 import EyeIcon from '~/icons/EyeIcon.vue'
 import EyeSlashIcon from '~/icons/EyeSlashIcon.vue'
 const config = useRuntimeConfig()
@@ -133,18 +133,10 @@ const paramsToCheck = [
   'utm_term',
 ]
 
-// onMounted(() => {
-//   const script = document.createElement('script')
-//   script.src = `https://www.google.com/recaptcha/api.js?render=${config.public.recaptchaSiteKey}`
-//   script.async = true
-//   script.defer = true
-//   script.onload = () => {
-//     console.log('✅ reCAPTCHA script loaded')
-//   }
-//   document.head.appendChild(script)
-// })
 const { resetForm } = useForm()
 const toast = useToast()
+const { $fbTrackRegister, $ttTrackRegister } = useNuxtApp()
+const { isIOS, isInstalled, canPromptInstall, promptInstall } = useA2HS()
 const os = ref('')
 const device = ref('')
 const browser = ref('')
@@ -170,6 +162,44 @@ onMounted(async () => {
     console.error('error get IP', err)
   }
 })
+
+const sessionIdCookie = useCookie('haywin_lp_session_id', {
+  maxAge: 60 * 60 * 24 * 30,
+  path: '/',
+  sameSite: 'lax',
+})
+
+const addShortcut = async () => {
+  if (!canPromptInstall.value) return false
+  try {
+    const choice = await promptInstall()
+    if (choice?.outcome === 'accepted') {
+      return true
+    }
+  } catch {}
+  return false
+}
+
+const waitForInstallPrompt = async (maxWaitMs = 3500) => {
+  const start = Date.now()
+  while (Date.now() - start < maxWaitMs) {
+    if (canPromptInstall.value) return true
+    await new Promise((r) => setTimeout(r, 120))
+  }
+  return canPromptInstall.value
+}
+
+const isMobile = ref(false)
+const isTabletOrMobile = ref(false)
+const mobileFieldsRevealed = ref(false)
+
+const detectMobile = () => {
+  if (typeof window === 'undefined') return
+  const w = window.innerWidth
+  isMobile.value = w < 768
+  isTabletOrMobile.value = w < 1025
+  if (!isTabletOrMobile.value) mobileFieldsRevealed.value = true
+}
 
 defineRule('usernameRule', (value) => {
   if (!value || !value.trim()) return 'Tên đăng nhập không được để trống'
@@ -197,120 +227,113 @@ defineRule('passwordRule', (value) => {
   return true
 })
 
-defineRule('phoneRule', (value) => {
-  if (!value || !value.trim()) return 'Số điện thoại không được để trống'
-  if (!/^0/.test(value)) {
-    return 'Số điện thoại phải bắt đầu bằng số 0'
-  }
-  if (value.length < 10) {
-    return 'Số điện thoại phải có ít nhất 10 ký tự'
-  }
-  if (!/^0[0-9][0-9]{8}$/.test(value)) {
-    return 'Vui lòng nhập đúng cấu trúc số điện thoại'
-  }
-  return true
-})
-
-const onlyNumber = (e) => {
-  if (!/[0-9]/.test(e.key)) {
-    e.preventDefault()
-  }
-}
-
 configure({
   validateOnInput: true,
 })
 
 const onSubmit = async (values) => {
   if (isLoading.value) return
-
   isLoading.value = true
   let data = values
-  // let token = null;
-
-  const url = window.location.href
 
   data['fullname'] = values['username']
-  if (os.value) {
-    data['os'] = os.value
-  }
-  if (device.value) {
-    data['device'] = device.value
-  }
-  if (browser.value) {
-    data['browser'] = browser.value
-  }
-  data['app_id'] = 'bc115868'
-  data['bunleid'] = ''
-  data['version'] = ''
-  if (ip.value) {
-    data['ip'] = ip.value
-  }
-  if (visitorId.value) {
-    data['fg'] = visitorId.value
-  }
-  if (ipCountry.value?.ip) {
-    data['ip_country'] = ipCountry.value.ip
-  }
+  if (os.value) data['os'] = os.value
+  if (device.value) data['device'] = device.value
+  if (browser.value) data['browser'] = browser.value
 
-  // lấy các tham số từ URL và thêm vào data
-  const urlParams = new URL(window.location.href).searchParams
+  data['app_id'] = 'bc115868'
+  if (ip.value) data['ip'] = ip.value
+  if (visitorId.value) data['fg'] = visitorId.value
+  if (ipCountry.value?.ip) data['ip_country'] = ipCountry.value.ip
+
+  const tracking = getBestTracking()
+  const affId = tracking.a || 'HAYWIN'
+
   paramsToCheck.forEach((param) => {
-    const value = urlParams.get(param)
+    const value = tracking[param]
     if (param === 'a') {
       data['aff_id'] = value || 'HAYWIN'
-    } else {
-      if (value) {
-        data[param] = value
-      }
+    } else if (value) {
+      data[param] = value
     }
   })
 
+  data.requestId = config.public.requestId
+
   try {
-    // Gọi API duy nhất - backend xử lý cả register và login
     const res = await fetch('/api/register-and-login', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     })
 
     const result = await res.json()
 
-    if (result.code === 200 && result.status === 'OK') {
-      // Thành công - đã register và login
-      if (typeof window.fbq === 'function') {
-        window.fbq('trackCustom', 'Hoàn tất đăng ký HAYWIN')
-      }
+    if (result.code === 200 && result?.status === 'OK') {
+      if ($fbTrackRegister) $fbTrackRegister()
+      if ($ttTrackRegister) $ttTrackRegister()
 
       toast.success({
         message: 'Đăng ký và đăng nhập thành công.',
         position: 'center',
       })
-
       resetForm()
-      window.location.href = `${config.public.mainSite}?sessionid=${result.data[0].session_id}&a=${data['aff_id']}`
+
+      const sessionId = result?.data?.[0]?.session_id
+      if (sessionId) {
+        sessionIdCookie.value = sessionId
+      }
+
+      if (config.public.shortcut == '1' && !isInstalled.value) {
+        if (isIOS.value) {
+          toast.info?.({
+            message: 'iOS: bấm Share → Add to Home Screen',
+            position: 'center',
+          })
+          await new Promise((r) => setTimeout(r, 2000))
+        } else {
+          const ok = await waitForInstallPrompt(2500)
+          if (ok) await addShortcut()
+        }
+      }
+
+      const apiMainSite = config.public.mainSite.replace(/\/$/, '')
+      const targetPath = config.public.targetPath
+
+      if (sessionId) {
+        const redirectBase = result?.data?.[0]?.redirectURL || apiMainSite
+        let finalUrl = `${redirectBase}/?sessionid=${encodeURIComponent(sessionId)}&a=${affId}`
+
+        if (targetPath) {
+          finalUrl += `&redirectUrl=${encodeURIComponent(targetPath)}`
+        }
+
+        window.location.href = appendTrackingToUrl(finalUrl, tracking)
+        return
+      }
+
+      window.location.href = appendTrackingToUrl(apiMainSite, tracking)
     } else {
-      toast.error({
-        message: result.message || 'Có lỗi xảy ra!',
-        position: 'center',
-      })
+      toast.error({ message: result?.message || 'Có lỗi xảy ra!' })
     }
   } catch (e) {
-    toast.error({
-      message: 'Lỗi trong quá trình đăng ký, bạn vui lòng đăng ký lại!',
-      position: 'center',
-    })
+    toast.error({ message: 'Lỗi đăng ký, vui lòng thử lại!' })
   } finally {
     isLoading.value = false
   }
-  // }
 }
+
+onMounted(() => {
+  detectMobile()
+  window.addEventListener('resize', detectMobile)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', detectMobile)
+})
 </script>
 
 <style scoped>
-
 input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus,
@@ -321,8 +344,8 @@ input:-webkit-autofill:active {
   caret-color: black;
   transition: background-color 9999s ease-in-out 0s;
 }
-.text-error{
-  color: red
+.text-error {
+  color: red;
 }
 .btn-scale {
   position: relative; /* cần để ::after định vị */
@@ -340,7 +363,7 @@ input:-webkit-autofill:active {
   line-height: normal;
   letter-spacing: 0;
   text-transform: uppercase;
-  background: linear-gradient(180deg, #CC3E23 12.06%, #641409 80.39%);
+  background: linear-gradient(180deg, #cc3e23 12.06%, #641409 80.39%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -350,48 +373,47 @@ input:-webkit-autofill:active {
   margin-top: 25px;
 }
 
-.des-form{
+.des-form {
   position: relative;
   font-family: Inter;
-font-weight: 600;
-font-style: Semi Bold;
-font-size: 22px;
-leading-trim: NONE;
-line-height: 100%;
-letter-spacing: 0%;
-text-transform: uppercase;
-color: #542009;
-text-align: center;
-margin-bottom: 32px;
-    margin-top: 10px;
+  font-weight: 600;
+  font-style: Semi Bold;
+  font-size: 22px;
+  leading-trim: NONE;
+  line-height: 100%;
+  letter-spacing: 0%;
+  text-transform: uppercase;
+  color: #542009;
+  text-align: center;
+  margin-bottom: 32px;
+  margin-top: 10px;
 }
 
-input{
+input {
   background: #542009;
 }
 @media only screen and (max-width: 48em) {
-.swiper-pagination-bullet{
-  width: 30px !important;
-  border-radius: 10px !important;
-  height: 5px !important;
-}
-.swiper-pagination-bullet-active {
+  .swiper-pagination-bullet {
+    width: 30px !important;
+    border-radius: 10px !important;
+    height: 5px !important;
+  }
+  .swiper-pagination-bullet-active {
     opacity: var(--swiper-pagination-bullet-opacity, 1);
-    background: #FF2400 !important;
-}
-.title-form {
+    background: #ff2400 !important;
+  }
+  .title-form {
     font-size: 26px;
     margin-bottom: 10px;
     margin-top: 16px;
-}
-.des-form {
+  }
+  .des-form {
     font-size: 13px;
     margin-bottom: 20px;
     margin-top: 15px;
     text-wrap-mode: nowrap;
     text-align: center;
-
-}
+  }
 }
 @keyframes btn-scale-anim {
   0% {
